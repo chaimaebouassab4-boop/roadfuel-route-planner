@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172822">
+  <title>Fuel Route Planner</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172822;
+      --muted: #52635a;
+      --surface: #fff;
+      --line: #dee5dd;
+      --accent: #d2f493;
+      --route: #176b58;
+      --stop: #ad4b1a;
+      --shadow: 0 10px 30px #17282209;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: var(--ink);
+      background: #f1f4ee;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    a { color: inherit; }
+    h1, h2, p, dl, dd { margin: 0; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; }
+    button:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 3px solid #6cb797;
+      outline-offset: 3px;
+    }
+    [hidden] { display: none !important; }
+    .wrap { max-width: 1480px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 56px); }
+    .topbar { background: var(--surface); border-bottom: 1px solid var(--line); }
+    .topbar .wrap, .brand, .vehicle, .map-toolbar, .map-key, .section-heading {
+      display: flex;
+      align-items: center;
+    }
+    .topbar .wrap { min-height: 70px; justify-content: space-between; gap: 14px; }
+    .brand { gap: 11px; font-weight: 750; letter-spacing: -.025em; }
+    .brand-mark {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border-radius: 11px;
+      background: var(--ink);
+    }
+    .brand-mark::after {
+      content: "";
+      width: 12px;
+      height: 19px;
+      border: solid var(--accent);
+      border-width: 0 2px;
+      background: repeating-linear-gradient(var(--accent) 0 4px, transparent 4px 7px) center / 2px 100% no-repeat;
+      transform: skewX(-19deg);
+    }
+    .vehicle { flex-wrap: wrap; justify-content: end; gap: 6px 14px; color: var(--muted); font-size: .82rem; }
+    .vehicle span + span { border-left: 1px solid var(--line); padding-left: 14px; }
+    .vehicle strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+    main.wrap { padding-block: clamp(18px, 3vw, 38px) 48px; }
+    .planning { display: grid; grid-template-columns: minmax(288px, 338px) minmax(0, 1fr); gap: 20px; }
+    .controls, .map-card, .receipt { border-radius: 22px; box-shadow: var(--shadow); }
+    .controls {
+      display: flex;
+      flex-direction: column;
+      padding: clamp(20px, 2.5vw, 29px);
+      background: linear-gradient(155deg, #21372e, var(--ink) 65%);
+      color: #f3f8ef;
+    }
+    h1 { font-size: clamp(1.8rem, 2.8vw, 2.35rem); font-weight: 730; letter-spacing: -.055em; }
+    .intro { color: #bed0c5; font-size: .89rem; margin-top: 5px; }
+    form { margin-top: 22px; }
+    .fields, .endpoint-fields { display: grid; gap: 12px; }
+    .field { display: grid; gap: 6px; min-width: 0; }
+    .field label { color: #deeae2; font-size: .8rem; font-weight: 650; }
+    .field input {
+      width: 100%;
+      min-height: 43px;
+      min-width: 0;
+      padding: 9px 12px;
+      border: 1px solid #4b6155;
+      border-radius: 9px;
+      background: #ffffff0c;
+      color: #f3f8ef;
+    }
+    .field input::placeholder { color: #aabfb2; }
+    .field input:hover { border-color: #8da799; }
+    .city-picker { position: relative; }
+    .city-picker input { padding-right: 42px; }
+    .city-toggle {
+      position: absolute;
+      inset: 3px 3px 3px auto;
+      display: grid;
+      place-items: center;
+      width: 36px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #d8e7dd;
+    }
+    .city-toggle::after {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border: solid currentColor;
+      border-width: 0 2px 2px 0;
+      transform: translateY(-2px) rotate(45deg);
+    }
+    .city-toggle:hover:not(:disabled) { background: #ffffff16; }
+    .city-menu {
+      position: absolute;
+      z-index: 5;
+      inset: calc(100% + 5px) 0 auto;
+      overflow: hidden;
+      border: 1px solid #a4b8ac;
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 12px 26px #17282235;
+    }
+    .city-options { max-height: min(235px, 37vh); overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 4px; list-style: none; }
+    .city-options li { padding: 9px 10px; border-radius: 6px; cursor: pointer; font-size: .87rem; overflow-wrap: anywhere; }
+    .city-options li:hover, .city-options [aria-selected="true"] { background: #e4f3d6; }
+    .city-message { padding: 10px 12px; color: var(--muted); font-size: .82rem; }
+    .endpoints { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+    .swap {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      margin-top: 20px;
+      border: 1px solid #4b6155;
+      border-radius: 9px;
+      background: #ffffff0c;
+      color: #e6f3e9;
+      font-size: 1.05rem;
+    }
+    .swap:hover { background: #ffffff1a; }
+    .optional { color: #adc1b5; font-size: .76rem; font-weight: 400; margin-left: 4px; }
+    .calculate {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      min-height: 46px;
+      margin-top: 17px;
+      padding: 9px 14px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #172822;
+      font-weight: 740;
+    }
+    .calculate:hover:not(:disabled) { background: #e4ffb1; }
+    .calculate:disabled { opacity: .72; }
+    .action-arrow { font-size: 1.25rem; line-height: 1; }
+    .form-status { margin-top: 10px; color: #c4d6cc; font-size: .82rem; line-height: 1.45; }
+    .form-status.error { color: #ffceba; }
+    .examples {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      padding-top: 16px;
+      margin-top: auto;
+    }
+    .examples span { color: #bed0c5; margin-right: 2px; font-size: .77rem; }
+    .preset {
+      padding: 5px 9px;
+      border: 1px solid #4b6155;
+      border-radius: 7px;
+      background: transparent;
+      color: #e9f3ec;
+      font-size: .76rem;
+    }
+    .preset:hover:not(:disabled) { border-color: #bed0c5; background: #ffffff12; }
+    .preset:disabled { opacity: .55; }
+
+    .map-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+    .map-toolbar { min-height: 62px; justify-content: space-between; gap: 12px; padding: 10px 17px; }
+    .map-toolbar h2, .section-heading h2 { font-size: 1.08rem; font-weight: 750; letter-spacing: -.025em; }
+    .map-title p { color: var(--muted); font-size: .8rem; margin-top: 2px; overflow-wrap: anywhere; }
+    .fit-button {
+      flex-shrink: 0;
+      padding: 7px 11px;
+      border: 1px solid #cfdad1;
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      font-size: .78rem;
+      font-weight: 650;
+    }
+    .fit-button:hover:not(:disabled) { background: #edf4ee; }
+    .fit-button:disabled { color: #637168; background: #f5f7f4; }
+    #map { flex: 1; min-height: 338px; isolation: isolate; background: #e3ebe1; }
+    #map.map-unavailable { display: grid; place-items: center; padding: 18px; color: var(--muted); }
+    .leaflet-tile-pane { filter: saturate(.72); }
+    .leaflet-container { font-family: inherit; }
+    .map-key { flex-wrap: wrap; gap: 5px 17px; padding: 11px 17px; color: var(--muted); font-size: .76rem; }
+    .map-key span { display: inline-flex; align-items: center; gap: 6px; }
+    .map-key i { display: inline-block; flex: none; }
+    .key-route { width: 16px; border-top: 3px solid var(--route); border-radius: 3px; }
+    .key-stop { width: 9px; height: 9px; border-radius: 50%; background: var(--stop); }
+    .key-offset { width: 16px; border-top: 2px dashed var(--stop); }
+    .route-pin {
+      display: grid;
+      place-items: center;
+      border: 2px solid white;
+      border-radius: 50%;
+      background: var(--ink);
+      box-shadow: 0 2px 5px #17282255;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 750;
+    }
+    .route-pin.stop-pin { background: var(--stop); }
+    .popup { display: grid; gap: 4px; }
+    .popup strong { font-size: .9rem; }
+    .popup span { color: var(--muted); }
+
+    .results { margin-top: 20px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .metric {
+      padding: clamp(13px, 2vw, 22px);
+      border: 1px solid var(--line);
+      border-radius: 17px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .metric-total { background: #e4f3d6; border-color: #cdddbe; }
+    .metric dt { color: var(--muted); font-size: .79rem; font-weight: 650; }
+    .metric dd { margin-top: 6px; font-size: clamp(1.3rem, 2.6vw, 2.05rem); font-variant-numeric: tabular-nums; font-weight: 740; letter-spacing: -.045em; }
+    .metric small { color: var(--muted); font-size: .78rem; font-weight: 500; letter-spacing: normal; }
+    .receipt { margin-top: 18px; padding: clamp(15px, 2.4vw, 26px); border: 1px solid var(--line); background: var(--surface); }
+    .section-heading { justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; margin-bottom: 12px; }
+    #longest-leg, .receipt-note { color: var(--muted); font-size: .82rem; }
+    .receipt-note { margin-top: 13px; }
+    .purchases { width: 100%; border-collapse: collapse; text-align: left; }
+    .purchases th { color: var(--muted); font-size: .75rem; font-weight: 650; }
+    .purchases th, .purchases td { padding: 9px 8px; border-bottom: 1px solid var(--line); }
+    .purchases th:first-child, .purchases td:first-child { padding-left: 0; }
+    .purchases th:last-child, .purchases td:last-child { padding-right: 0; }
+    .purchases th:not(:first-child), .purchases td:not(:first-child) { text-align: right; white-space: nowrap; }
+    .purchases td { font-size: .87rem; font-variant-numeric: tabular-nums; }
+    .mobile-price { display: none; }
+    .purchase-place { display: flex; align-items: start; gap: 8px; }
+    .purchase-place > div { min-width: 0; overflow-wrap: anywhere; }
+    .purchase-place small { display: block; margin-top: 2px; color: var(--muted); }
+    .stop-number { display: inline-grid; min-width: 23px; height: 23px; place-items: center; border-radius: 7px; color: #fff; background: var(--stop); font-size: .72rem; font-weight: 750; }
+    .start-number { background: var(--ink); }
+    .locate-stop { padding: 0; border: 0; background: transparent; color: var(--route); text-align: left; font-weight: 700; }
+    .locate-stop:hover { text-decoration: underline; }
+
+    @media (max-width: 760px) {
+      .planning { grid-template-columns: 1fr; gap: 14px; }
+      #map { min-height: clamp(295px, 53vw, 420px); }
+      .results { margin-top: 14px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    }
+    @media (max-width: 450px) {
+      .topbar .wrap { min-height: 60px; }
+      .vehicle { gap: 1px; flex-direction: column; align-items: end; font-size: .74rem; }
+      .vehicle span + span { border-left: 0; padding-left: 0; }
+      .map-toolbar, .map-key { padding-inline: 12px; }
+      .map-key { column-gap: 10px; }
+      .purchases th, .purchases td { padding-inline: 4px; font-size: .74rem; }
+      .purchases .price-column { display: none; }
+      .mobile-price { display: block; margin-top: 2px; color: var(--muted); font-size: .68rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Fuel Route Planner</div>
+      <div class="vehicle"><span><strong>500 mi</strong> tank range</span><span><strong>10 mpg</strong> fuel economy</span></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="planning">
+      <section class="controls" aria-labelledby="plan-heading">
+        <h1 id="plan-heading">Plan your trip</h1>
+        <p class="intro">Search for two U.S. cities.</p>
+        <form id="search">
+          <div class="fields">
+            <div class="endpoints">
+              <div class="endpoint-fields">
+                <div class="field">
+                  <label for="from">From</label>
+                  <div class="city-picker">
+                    <input id="from" value="Los Angeles, CA" placeholder="Search city or city, ST" autocomplete="off" spellcheck="false"
+                           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="from-options" required>
+                    <button type="button" class="city-toggle" aria-label="Show origin cities" aria-controls="from-options" aria-expanded="false"></button>
+                    <div class="city-menu" hidden>
+                      <ul id="from-options" class="city-options" role="listbox" aria-label="Origin city suggestions" hidden></ul>
+                      <p class="city-message" role="status" hidden></p>
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="to">To</label>
+                  <div class="city-picker">
+                    <input id="to" value="New York, NY" placeholder="Search city or city, ST" autocomplete="off" spellcheck="false"
+                           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="to-options" required>
+                    <button type="button" class="city-toggle" aria-label="Show destination cities" aria-controls="to-options" aria-expanded="false"></button>
+                    <div class="city-menu" hidden>
+                      <ul id="to-options" class="city-options" role="listbox" aria-label="Destination city suggestions" hidden></ul>
+                      <p class="city-message" role="status" hidden></p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <button type="button" id="swap" class="swap" aria-label="Swap origin and destination" title="Swap origin and destination">⇅</button>
+            </div>
+            <div class="field">
+              <label for="origin-price">Origin price ($/gal) <span class="optional">Optional</span></label>
+              <input id="origin-price" type="number" min="0.01" max="29.99" step="0.01" value="4.25" placeholder="Use nearby price">
+            </div>
+          </div>
+          <button class="calculate" type="submit"><span id="submit-label">Calculate route</span><span class="action-arrow" aria-hidden="true">→</span></button>
+          <p class="form-status" id="form-status" role="status" hidden></p>
+        </form>
+        <div class="examples">
+          <span>Example trips</span>
+          <button type="button" class="preset" data-finish="Las Vegas, NV">Las Vegas</button>
+          <button type="button" class="preset" data-finish="New York, NY">New York</button>
+        </div>
+      </section>
+
+      <section class="map-card" aria-labelledby="map-heading">
+        <header class="map-toolbar">
+          <div class="map-title"><h2 id="map-heading">Route map</h2><p id="map-trip" hidden></p></div>
+          <button id="fit-route" class="fit-button" type="button" disabled>Fit route</button>
+        </header>
+        <div id="map" role="region" aria-label="Interactive road map"></div>
+        <div class="map-key" aria-label="Map legend">
+          <span><i class="key-route" aria-hidden="true"></i>Driving route</span>
+          <span><i class="key-stop" aria-hidden="true"></i>Approximate fuel stop</span>
+          <span><i class="key-offset" aria-hidden="true"></i>Straight-line offset</span>
+        </div>
+      </section>
+    </div>
+
+    <section id="results" class="results" aria-label="Trip results" hidden>
+      <dl class="metrics">
+        <div class="metric"><dt>Distance</dt><dd><span id="distance"></span> <small>mi</small></dd></div>
+        <div class="metric"><dt>Fuel stops</dt><dd id="stop-count"></dd></div>
+        <div class="metric"><dt>Fuel used</dt><dd><span id="fuel-used"></span> <small>gal</small></dd></div>
+        <div class="metric metric-total"><dt>Estimated fuel cost</dt><dd id="total-cost"></dd></div>
+      </dl>
+
+      <div class="receipt">
+        <div class="section-heading"><h2>Fuel purchases</h2><p id="longest-leg"></p></div>
+        <table class="purchases" aria-label="Itemized fuel purchases">
+          <thead><tr><th scope="col">Location</th><th scope="col">Mile</th><th scope="col">Gallons</th><th scope="col" class="price-column">$/gal</th><th scope="col">Cost</th></tr></thead>
+          <tbody id="purchase-rows"></tbody>
+        </table>
+        <p class="receipt-note">Stop markers show locality centers. Estimates include the origin purchase and exclude detours.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const byId = id => document.getElementById(id);
+    const number = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
+    const gallons = new Intl.NumberFormat('en-US', {maximumFractionDigits: 4});
+    const money = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
+    const rate = new Intl.NumberFormat('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4});
+    const origin = byId('from');
+    const destination = byId('to');
+    const price = byId('origin-price');
+    const form = byId('search');
+    const submit = form.querySelector('button[type="submit"]');
+    const presets = document.querySelectorAll('.preset');
+    const status = byId('form-status');
+    const mapTrip = byId('map-trip');
+    const results = byId('results');
+    const fit = byId('fit-route');
+    const swap = byId('swap');
+    const mapElement = byId('map');
+    const latLng = ([lon, lat]) => [lat, lon];
+    const initialBounds = [[24, -125], [50, -66]];
+    const map = window.L ? L.map(mapElement, {scrollWheelZoom: false, zoomSnap: .25}) : null;
+    const overlays = map ? L.featureGroup().addTo(map) : null;
+
+    function fitRoute() {
+      if (!map) return;
+      const bounds = overlays.getLayers().length ? overlays.getBounds() : initialBounds;
+      map.fitBounds(bounds, {padding: [24, 24], maxZoom: 13, animate: false});
+    }
+
+    if (map) {
+      L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}', {
+        attribution: '<a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a> · Routing &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+        maxZoom: 18
+      }).addTo(map);
+      fitRoute();
+      new ResizeObserver(() => {
+        map.invalidateSize({pan: false});
+        fitRoute();
+      }).observe(mapElement);
+    } else {
+      mapElement.classList.add('map-unavailable');
+      mapElement.textContent = 'Map unavailable. You can still calculate a fuel plan.';
+    }
+    fit.addEventListener('click', fitRoute);
+
+    function parseCity(field) {
+      const [city, state, extra] = field.value.split(',').map(value => value.trim());
+      if (!city || !/^[a-z]{2}$/i.test(state || '') || extra !== undefined) {
+        field.setCustomValidity('Use a city and two-letter state code, such as Los Angeles, CA.');
+        field.reportValidity();
+        return null;
+      }
+      return {city, state: state.toUpperCase()};
+    }
+
+    function cityPicker(input) {
+      const picker = input.closest('.city-picker');
+      const toggle = picker.querySelector('.city-toggle');
+      const menu = picker.querySelector('.city-menu');
+      const list = picker.querySelector('.city-options');
+      const message = picker.querySelector('.city-message');
+      let request;
+      let timer;
+      let matches = [];
+      let active = -1;
+
+      function setExpanded(expanded) {
+        menu.hidden = !expanded;
+        input.setAttribute('aria-expanded', expanded);
+        toggle.setAttribute('aria-expanded', expanded);
+      }
+
+      function resetOptions() {
+        matches = [];
+        active = -1;
+        list.replaceChildren();
+        list.hidden = true;
+        input.removeAttribute('aria-activedescendant');
+      }
+
+      function close() {
+        clearTimeout(timer);
+        request?.abort();
+        setExpanded(false);
+        resetOptions();
+      }
+
+      function select(index) {
+        const option = matches[index];
+        if (!option) return;
+        input.value = listLabel(option);
+        input.setCustomValidity('');
+        close();
+        input.focus();
+      }
+
+      function markActive(index) {
+        list.children[active]?.setAttribute('aria-selected', 'false');
+        active = index;
+        const item = list.children[index];
+        item.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', item.id);
+        item.scrollIntoView({block: 'nearest'});
+      }
+
+      function showMessage(text) {
+        message.hidden = !text;
+        message.textContent = text;
+      }
+
+      function showCities(query, delay = 0, direction = 0) {
+        clearTimeout(timer);
+        request?.abort();
+        resetOptions();
+        setExpanded(true);
+        showMessage('Searching cities…');
+        timer = setTimeout(async () => {
+          request = new AbortController();
+          const {signal} = request;
+          try {
+            const params = new URLSearchParams({q: query});
+            const response = await fetch('/api/cities/?' + params, {signal});
+            if (!response.ok) throw new Error('City search unavailable');
+            const data = await response.json();
+            if (signal.aborted) return;
+            matches = data.cities;
+            list.replaceChildren(...matches.map((place, index) => {
+              const item = document.createElement('li');
+              item.id = list.id + '-' + index;
+              item.setAttribute('role', 'option');
+              item.setAttribute('aria-selected', 'false');
+              item.dataset.index = index;
+              item.textContent = listLabel(place);
+              return item;
+            }));
+            list.hidden = !matches.length;
+            showMessage(matches.length ? '' : 'No cities found. Try another name or state code.');
+            if (matches.length && direction) markActive(direction > 0 ? 0 : matches.length - 1);
+          } catch {
+            if (!signal.aborted) showMessage('City search is unavailable. You can still type a city and state.');
+          }
+        }, delay);
+      }
+
+      input.addEventListener('input', () => {
+        input.setCustomValidity('');
+        showCities(input.value.trim(), 130);
+      });
+      input.addEventListener('focus', () => {
+        if (!input.value.trim() && menu.hidden) showCities('');
+      });
+      input.addEventListener('keydown', event => {
+        const key = event.key;
+        if (key === 'ArrowDown' || key === 'ArrowUp') {
+          event.preventDefault();
+          const direction = key === 'ArrowDown' ? 1 : -1;
+          if (menu.hidden) {
+            showCities(input.value.trim(), 0, direction);
+          } else if (matches.length) {
+            const next = active < 0 && direction < 0 ? matches.length - 1 : active + direction;
+            markActive(Math.max(0, Math.min(next, matches.length - 1)));
+          }
+        } else if (key === 'Enter' && active >= 0) {
+          event.preventDefault();
+          select(active);
+        } else if (key === 'Escape' && !menu.hidden) {
+          event.preventDefault();
+          close();
+        }
+      });
+      toggle.addEventListener('click', () => {
+        const opening = menu.hidden;
+        input.focus();
+        if (opening) showCities('');
+        else close();
+      });
+      list.addEventListener('mousedown', event => event.preventDefault());
+      list.addEventListener('click', event => {
+        const option = event.target.closest('[role="option"]');
+        if (option) select(Number(option.dataset.index));
+      });
+      picker.addEventListener('focusout', event => {
+        if (!picker.contains(event.relatedTarget)) close();
+      });
+      return close;
+    }
+
+    const closeCityPickers = [origin, destination].map(cityPicker);
+    swap.addEventListener('click', () => {
+      closeCityPickers.forEach(close => close());
+      [origin.value, destination.value] = [destination.value, origin.value];
+      [origin, destination].forEach(field => field.setCustomValidity(''));
+      price.value = '';
+    });
+    presets.forEach(preset => preset.addEventListener('click', () => {
+      closeCityPickers.forEach(close => close());
+      origin.value = 'Los Angeles, CA';
+      destination.value = preset.dataset.finish;
+      [origin, destination].forEach(field => field.setCustomValidity(''));
+      price.value = '4.25';
+      form.requestSubmit();
+    }));
+
+    function setStatus(message, isError = false) {
+      status.hidden = !message;
+      status.classList.toggle('error', isError);
+      status.textContent = message;
+    }
+
+    function listLabel(place) {
+      return place.city + ', ' + place.state;
+    }
+
+    function popup(title, detail, purchase) {
+      const content = document.createElement('div');
+      content.className = 'popup';
+      const label = document.createElement('strong');
+      label.textContent = title;
+      content.append(label);
+      for (const text of [detail, purchase]) {
+        if (!text) continue;
+        const line = document.createElement('span');
+        line.textContent = text;
+        content.append(line);
+      }
+      return content;
+    }
+
+    function marker(coord, label, isStop, content) {
+      const classes = isStop ? 'route-pin stop-pin' : 'route-pin';
+      return L.marker(latLng(coord), {
+        icon: L.divIcon({className: classes, html: String(label), iconSize: [24, 24]}),
+        title: content.firstChild.textContent, zIndexOffset: isStop ? 0 : 300
+      }).bindPopup(content).addTo(overlays);
+    }
+
+    function drawRoute(plan, request) {
+      if (!map) return [];
+      const points = plan.route_geojson.geometry.coordinates;
+      L.geoJSON(plan.route_geojson, {interactive: false, style: {color: '#fff', weight: 8}}).addTo(overlays);
+      L.geoJSON(plan.route_geojson, {interactive: false, style: {color: '#176b58', weight: 5}}).addTo(overlays);
+      marker(points[0], 'A', false, popup(listLabel(request.start), 'Start on road'));
+      marker(points.at(-1), 'B', false, popup(listLabel(request.finish), 'Finish on road'));
+      return plan.fuel_stops.map((stop, index) => {
+        L.polyline([latLng(stop.coord), latLng(stop.route_coord)], {
+          color: '#ad4b1a', weight: 2, dashArray: '4 5', interactive: false
+        }).addTo(overlays);
+        const purchase = gallons.format(stop.gallons) + ' gal at $' + rate.format(stop.price_per_gallon) + '/gal · ' + money.format(stop.cost_usd);
+        return marker(stop.coord, index + 1, true,
+          popup(stop.name, listLabel(stop) + ' · approximate locality center', purchase));
+      });
+    }
+
+    function purchaseRow(purchase, index, label, detail, pin) {
+      const row = document.createElement('tr');
+      const place = row.insertCell();
+      const item = document.createElement('div');
+      item.className = 'purchase-place';
+      const badge = document.createElement('span');
+      badge.className = index === 0 ? 'stop-number start-number' : 'stop-number';
+      badge.textContent = index || 'A';
+      const text = document.createElement('div');
+      const title = document.createElement(pin ? 'button' : 'strong');
+      title.textContent = label;
+      if (pin) {
+        title.type = 'button';
+        title.className = 'locate-stop';
+        title.title = 'Show on map';
+        title.addEventListener('click', () => {
+          mapElement.scrollIntoView({block: 'nearest'});
+          map.setView(pin.getLatLng(), Math.max(map.getZoom(), 9), {animate: false});
+          pin.openPopup();
+        });
+      }
+      const subtitle = document.createElement('small');
+      subtitle.textContent = detail;
+      text.append(title, subtitle);
+      item.append(badge, text);
+      place.append(item);
+      row.insertCell().textContent = number.format(purchase.route_mile);
+      const fuelCell = row.insertCell();
+      fuelCell.textContent = gallons.format(purchase.gallons);
+      const unitPrice = '$' + rate.format(purchase.price_per_gallon);
+      const mobilePrice = document.createElement('small');
+      mobilePrice.className = 'mobile-price';
+      mobilePrice.textContent = unitPrice + '/gal';
+      fuelCell.append(mobilePrice);
+      const priceCell = row.insertCell();
+      priceCell.className = 'price-column';
+      priceCell.textContent = unitPrice;
+      row.insertCell().textContent = money.format(purchase.cost_usd);
+      return row;
+    }
+
+    function render(plan, request) {
+      const pins = drawRoute(plan, request);
+      mapTrip.textContent = listLabel(request.start) + ' → ' + listLabel(request.finish);
+      mapTrip.hidden = !map;
+      fit.disabled = !map;
+      fitRoute();
+      byId('distance').textContent = number.format(plan.distance_miles);
+      byId('stop-count').textContent = number.format(plan.fuel_stops.length);
+      byId('fuel-used').textContent = number.format(plan.estimated_fuel_used_gallons);
+      byId('total-cost').textContent = money.format(plan.total_fuel_cost_usd);
+
+      const rows = [];
+      if (plan.origin_purchase) {
+        const priceSource = plan.origin_price_source.provided_by_request ? 'Entered price' : 'Estimated nearby price';
+        rows.push(purchaseRow({...plan.origin_purchase, route_mile: 0}, 0, listLabel(request.start), priceSource));
+      }
+      for (const [index, stop] of plan.fuel_stops.entries()) {
+        const detail = stop.address ? listLabel(stop) + ' · ' + stop.address : listLabel(stop);
+        rows.push(purchaseRow(stop, index + 1, stop.name, detail, pins[index]));
+      }
+      byId('purchase-rows').replaceChildren(...rows);
+      const miles = [0, ...plan.fuel_stops.map(stop => stop.route_mile), plan.distance_miles];
+      const longest = Math.max(...miles.slice(1).map((mile, index) => mile - miles[index]));
+      byId('longest-leg').textContent = 'Longest leg ' + number.format(longest) + ' mi of 500 mi';
+      results.hidden = false;
+      setStatus('Route ready. ' + plan.fuel_stops.length + ' fuel ' + (plan.fuel_stops.length === 1 ? 'stop.' : 'stops.'));
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      closeCityPickers.forEach(close => close());
+      const start = parseCity(origin);
+      if (!start) return;
+      const finish = parseCity(destination);
+      if (!finish) return;
+      const request = {start, finish};
+      if (price.value !== '') request.start_price_per_gallon = price.valueAsNumber;
+      const controls = [submit, swap, origin, destination, price, ...presets, ...form.querySelectorAll('.city-toggle')];
+      controls.forEach(control => { control.disabled = true; });
+      byId('submit-label').textContent = 'Calculating…';
+      setStatus('Finding fuel stops along the route…');
+      try {
+        const response = await fetch('/api/route/', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request)
+        });
+        const plan = await response.json();
+        if (!response.ok) throw new Error(plan.error || 'The route could not be calculated.');
+        overlays?.clearLayers();
+        render(plan, request);
+      } catch (error) {
+        setStatus(error instanceof TypeError || error instanceof SyntaxError
+          ? 'Could not reach the route service. Try again.' : error.message, true);
+      } finally {
+        controls.forEach(control => { control.disabled = false; });
+        byId('submit-label').textContent = 'Calculate route';
+      }
+    });
+  </script>
+</body>
+</html>

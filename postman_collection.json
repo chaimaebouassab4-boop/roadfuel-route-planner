@@ -1,0 +1,58 @@
+{
+  "info": {
+    "name": "Fuel Route Assessment",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Short route: Los Angeles to Las Vegas",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": {\n    \"city\": \"Los Angeles\",\n    \"state\": \"CA\"\n  },\n  \"finish\": {\n    \"city\": \"Las Vegas\",\n    \"state\": \"NV\"\n  },\n  \"start_price_per_gallon\": 4.25\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base_url}}/api/route/"
+      }
+    },
+    {
+      "name": "Long route: Los Angeles to New York",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start\": {\n    \"city\": \"Los Angeles\",\n    \"state\": \"CA\"\n  },\n  \"finish\": {\n    \"city\": \"New York\",\n    \"state\": \"NY\"\n  },\n  \"start_price_per_gallon\": 4.25\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{base_url}}/api/route/"
+      }
+    }
+  ]
+}
