@@ -4,6 +4,12 @@ RoadFuel is a Django and Leaflet prototype that plans a driving route across the
 
 The price file used by this prototype contains synthetic demonstration values. Those numbers are model inputs for route planning. They are not live quotes, and the listed locations are not a verified inventory of real fuel stations.
 
+## Los Angeles to New York demo
+
+![RoadFuel map showing the Los Angeles to New York route with 18 numbered fuel-stop markers and the trip cost summary](docs/images/los-angeles-to-new-york.jpg)
+
+The planner estimates 2,793.44 miles, 18 fuel stops, and a total fuel cost of $880.91 with a $4.25/gal origin price. The numbered markers show approximate locality centers.
+
 ## Problem
 
 A long road trip can exceed a vehicle's tank range, so the planner has to choose where to buy fuel and how much to buy at each stop. RoadFuel treats that as a fixed-route optimization problem:
@@ -209,8 +215,6 @@ The API tests mock the OSRM HTTP call. `scripts/verify_live.py` is a separate li
 
 This repository does not currently include a GitHub Actions workflow. A useful portfolio addition is a CI job that installs `requirements.txt` and runs `python manage.py test`.
 
-**Suggested media, not included here:** add a screenshot of `/map/` after a Los Angeles to New York plan, showing the route line, numbered locality markers, dotted offsets, and the purchase table. A short screen recording of the same flow, plus one `curl` request, would make the prototype easier to review. No screenshot or demo video is stored in this repository.
-
 ## Data provenance
 
 | Source | What RoadFuel uses |
@@ -258,6 +262,6 @@ GeoNames data is published under [CC BY 4.0](https://creativecommons.org/license
 - Add surveyed or geocoded coordinates for the synthetic price rows, then rematch with a true station-to-route distance.
 - Record price timestamps and keep the UI language explicit that values are demonstration data unless a dated source is attached.
 - Host a dedicated OSRM instance and replace the in-process cache with a shared cache if the app is deployed.
-- Add GitHub Actions for `python manage.py test`, plus a screenshot and short demo recording of `/map/`.
+- Add GitHub Actions for `python manage.py test` and record a short demo of `/map/`.
 - Add request rate limiting before any public deployment.
 - Extend the cost model with detour mileage if stop access from the highway becomes part of the problem.
